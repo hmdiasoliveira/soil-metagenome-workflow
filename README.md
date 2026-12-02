@@ -163,7 +163,7 @@ If you use this workflow, please cite the thesis and this repository, as well as
 
 ## Contact
 
-- **Author:** Héber Miguel Dias de Oliveira (Ollie)
+- **Author:** Héber Miguel Dias de Oliveira
 - **Institution:** School of BioSciences, The University of Melbourne; Research School of Biology, Australian National University
 - **Supervisors:** Prof. Uta Wille, Dr Sneha Gupta, Prof. Ulrike Mathesius, Prof. Ute Roessner
 
