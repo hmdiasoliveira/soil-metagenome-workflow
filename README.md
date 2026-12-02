@@ -129,7 +129,7 @@ If you use this workflow, please cite the thesis and this repository, as well as
 
 ```bibtex
 @phdthesis{diasdeoliveira2026,
-  author = {Dias de Oliveira, H{\'e}ber Miguel},
+  author = {Dias de Oliveira, Heber Miguel},
   title  = {Effects of novel urease inhibitors in enhancing nitrogen acquisition
             in wheat: insights from a multi-omics approach},
   school = {The University of Melbourne},
