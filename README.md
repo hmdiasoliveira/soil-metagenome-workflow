@@ -1,26 +1,118 @@
-# Long-Read Soil Metagenomics Pipeline
+# Long-Read Wheat Rhizosphere Metagenomics Pipeline
 
-[![DOI](https://zenodo.org/badge/1089933240.svg)](https://doi.org/10.5281/zenodo.18974276)
+Workflow for long-read co-assembly, host-read removal, taxonomic profiling and functional (KEGG / DRAM) analysis of Oxford Nanopore shotgun metagenomes from wheat rhizosphere soil under nitrogen fertiliser and inhibitor treatments.
 
-Workflow for high-quality genome assembly and differential abundance analysis 
-from Oxford Nanopore soil metagenomic data.
+This repository is an adapted fork of [AdriaWu/soil-metagenome-workflow](https://github.com/AdriaWu/soil-metagenome-workflow) by Heyue Wu (ANU, Borevitz Lab). The QC, competitive-mapping and co-assembly stages follow that workflow. The downstream analysis (sample structure, filtering rules and taxonomic analyses) has been rewritten for this study. The functional analysis (stage 06: gene coverage, KEGG / DRAM annotation and N-cycling gene analysis) is a new addition that is not part of the original pipeline.
 
 ## Overview
 
-This repository contains the complete bioinformatic pipeline used in:
+This pipeline produced the metagenomic results in Chapter 4 of:
 
-Based on the original pipeline used in:
+> Dias de Oliveira, H. M. (2026). Effects of novel urease inhibitors in enhancing nitrogen acquisition in wheat: insights from a multi-omics approach. *PhD Thesis*, The University of Melbourne. *Under examination.*
 
-> Wu, H. (2025). Long-Read Soil Metagenomic Assembly and Differential 
-> Abundance Analysis Across Plant Shoot Biomass Gradients. *Master's Thesis*, 
-> Australian National University.
+It is based on the original pipeline used in:
 
-**📄 [Read the full thesis (PDF)](https://github.com/AdriaWu/soil-metagenome-workflow/blob/main/docs/HeyueWu_masters_thesis.pdf)**
+> Wu, H. (2025). Long-Read Soil Metagenomic Assembly and Differential Abundance Analysis Across Plant Shoot Biomass Gradients. *Master's Thesis*, Australian National University.
 
+> [!NOTE]
+> The thesis is currently under examination. Methods and results in this repository may change during revision.
 
-## Data Availability
+**📄 The thesis document will be made available here once the examination and embargo periods are over.**
 
-All raw sequencing data from this study are publicly available through NCBI:
+The thesis looks at how novel urease inhibitors (NUIs) change wheat development and the wheat rhizosphere microbiome. Chapter 4 covers Nanopore shotgun metagenomics across soil regions and 8 treatments.
+
+### Study design
+
+- **Host:** wheat (*Triticum aestivum*)
+- **Soil regions / fractions:** Bulk (no plant), Rhizosphere (Rz) and Rhizoplane (Rp), plus T0 baseline soils (original field soil, ORI, and 9:1 sand:soil mix)
+- **Treatments (8):** CtNull (no N), CtA, CtU (urea only), NBPT, BQ1, BromCat, Cat, Hyd
+- **Samples:** 156 metagenomes (48 Bulk, 48 Rz, 48 Rp, 12 T0)
+- **Sequencing:** ONT R10, two flowcells (each run across two consecutive sessions); ~60.2 M reads / ~62 GB after basecalling
+
+## Workflow
+
+### Pipeline summary
+
+```
+Raw ONT reads (basecalled, pass)
+    ↓
+01  Quality control & filtering         Chopper (≥500 bp), NanoPlot
+    ↓
+02  Host-read removal                   minimap2 competitive mapping against
+                                        SMAG catalogue + plant genomes
+    ↓
+03  Co-assembly & assembly QC           metaMDBG; contig length / coverage /
+                                        circularity summaries; per-sample
+                                        mapping rates (primary alignments only)
+    ↓
+04  Read mapping & count matrix         minimap2 → per-sample sorted BAMs
+    ↓
+05  Taxonomy & community analysis       contig taxonomy inherited from best
+                                        SMAG reference hit (GTDB naming);
+                                        relative-abundance differential
+                                        abundance; PERMANOVA
+    ↓
+06  Functional analysis                 gene calling + CoverM gene coverage;
+                                        eggNOG KO assignment; DRAM annotation
+                                        & distillation; NMDS / PERMANOVA
+                                        (Bray–Curtis); N-cycling gene analysis
+```
+
+Scripts live in `scripts/`, grouped by stage number (for example `scripts/03-assembly/`). The four-digit prefix in each filename (`0301`, `0305`, `0606`…) gives its position in the workflow.
+
+### Analysis decisions
+
+These are the choices that differ from the original workflow by Wu (2025):
+
+- **Host removal by competitive mapping.** Reads are mapped against one combined reference: the SMAG catalogue plus plant genomes (*Triticum aestivum*, *Hordeum vulgare*, *Brassica napus*, *Brassica carinata*, *Cicer arietinum*, *Medicago truncatula*, *Eucalyptus regnans*). Reads that hit plant genomes are removed. Reads that hit SMAG or map nowhere are kept.
+- **Mapping rates use primary alignments only** (`samtools view -F 0x904`). `samtools flagstat` counts supplementary alignments, which are common in long-read data, so it inflates the rates.
+- **Contig retention rule.** A contig is kept if it belongs to a MAG with at least 10 reads of coverage at the treatment level. Bulk samples do not pass this rule. Their short reads (read N50 ≈ 370 bp) are mostly lost at the 500 bp filter, so Bulk is left out of downstream analyses.
+- **T0 is analysed separately** as a baseline and is never pooled with Rz/Rp.
+- **Relative abundance for compositional tests.** CoverM trimmed-mean coverage is not normalised for sequencing depth. Total coverage also differs between treatments: CtNull has much less microbial biomass under N limitation. Per-gene and per-taxon tests therefore use relative abundance (% of each sample's total). Ordinations use Bray–Curtis distances.
+- **Gene coverage instead of pathway completeness.** All samples share one co-assembly, so KEGG pathway completeness does not vary between samples. Functional tests use coverage-weighted KO abundance. Results describe metabolic potential, not gene expression.
+
+## Key results (co-assembly)
+
+| Metric | Value |
+|---|---|
+| Contigs | 146,736 |
+| Total length | 1.65 Gbp |
+| Longest contig | 4.09 Mb |
+| N50 / N90 | 13.9 kb / 5.8 kb |
+| Circular contigs | 157 (including 1 closed contig ≥1 Mb) |
+
+## Quick start
+
+### Prerequisites
+
+- [Conda](https://docs.conda.io/en/latest/) or [Mamba](https://mamba.readthedocs.io/)
+- R ≥ 4.3 with `vegan`, `dplyr`, `ggplot2`, `zCompositions`
+- An HPC system. This workflow was run on NCI Gadi under PBS. Job scripts contain project-specific paths and resource requests, so edit those before you run them.
+
+### Installation
+
+```bash
+git clone https://github.com/hmdiasoliveira/soil-metagenome-workflow.git
+cd soil-metagenome-workflow
+
+conda env create -f environment.yml
+conda activate soil-meta
+```
+
+## Data availability
+
+### Thesis data
+
+The sequencing data generated for the thesis are under embargo. They will be deposited in the [European Nucleotide Archive (ENA)](https://www.ebi.ac.uk/ena) when the embargo ends, and the accession number will be added here.
+
+### Original pipeline data
+
+This repository keeps the data references from the original workflow, because those data were used for:
+
+- building the **SMAG reference catalogue**
+- the **competitive mapping** step that removes host reads
+
+The original raw sequencing data are publicly available through NCBI:
 
 **🔗 [NCBI BioProject PRJNA1400213](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1400213)**
 
@@ -29,88 +121,29 @@ All raw sequencing data from this study are publicly available through NCBI:
 - Quality-filtered reads (≥300 bp, mean Q≥15)
 - Comprehensive sample metadata included
 
-### Datasets
-
-The BioProject encompasses three complementary experiments:
-
-1. **Boorowa agricultural soil time series** — Depth-stratified soil cores (surface and subsurface) sampled in 2019 and 2023, with paired soil chemistry data
-2. **Plant productivity gradient** - Rhizosphere microbiomes across shoot biomass gradients in multiple crop hosts
-3. **Forest vs. river soil comparison** - ACT soils under different fertilizer treatments
-
-### Workflow 
-
-### Pipeline Summary
-
-```
-Raw ONT Reads
-    ↓
-Quality Control & Filtering (Chopper, NanoPlot)
-    ↓
-Contamination Removal (minimap2 + competitive classification)
-    ↓
-Co-assembly (nanoMDBG)
-    ↓
-Assembly QC (MetaQUAST)
-    ↓
-Read Mapping & Count Matrix
-    ↓
-Differential Abundance (edgeR + empirical FDR)
-    ↓
-Community Analysis (PERMANOVA, betadisper, PCA)
-    ↓
-Taxonomic Annotation & Visualisation
-    ↓
-Metagenomic pathway analysis
-```
-
-### Key Features
-
-- **High-contiguity assembly** using metaMDBG optimised for ONT R10 chemistry
-- **Rigorous contamination removal** through competitive mapping against host references
-- **Compositionally-aware analysis** — GBM zero imputation and centred log-ratio transformation for sparse count data
-- **Empirical FDR-controlled** differential abundance testing
-- **Genome-resolved ecological interpretation** linking taxa to functional traits
-
-## Key Results
-
-- **556,967 contigs** totaling 7.69 Gbp
-- **86 contigs >1 Mb** (longest: 4.52 Mb)
-- **923 circular replicons** (complete genetic elements)
-- **20% higher N50** vs. global SMAG catalogue
-- **194 differentially abundant contigs** across biomass gradient
-
-## Quick Start
-
-### Prerequisites
-
-- [Conda](https://docs.conda.io/en/latest/) or [Mamba](https://mamba.readthedocs.io/)
-- 32+ GB RAM recommended
-- ~500 GB disk space for intermediate files
-
-### Installation
-
-```bash
-# Clone repository
-git clone https://github.com/AdriaWu/soil-metagenome-workflow.git
-cd soil-metagenome-workflow
-
-# Create conda environment
-conda env create -f environment.yml
-conda activate soil-meta
-```
+See the [original repository](https://github.com/AdriaWu/soil-metagenome-workflow) for full details of those datasets.
 
 ## Citation
 
-If you use this workflow, please cite both the thesis and the code repository, as well as the ....:
+If you use this workflow, please cite the thesis and this repository, as well as the original workflow it is based on:
 
 ```bibtex
+@phdthesis{diasdeoliveira2026,
+  author = {Dias de Oliveira, H{\'e}ber Miguel},
+  title  = {Effects of novel urease inhibitors in enhancing nitrogen acquisition
+            in wheat: insights from a multi-omics approach},
+  school = {The University of Melbourne},
+  year   = {2026},
+  note   = {Under examination}
+}
+
 @mastersthesis{wu2025longread,
-  author  = {Wu, Heyue},
-  title   = {Long-Read Soil Metagenomic Assembly and Differential
-             Abundance Analysis Across Plant Shoot Biomass Gradients},
-  school  = {Australian National University},
-  year    = {2025},
-  type    = {Master's Thesis}
+  author = {Wu, Heyue},
+  title  = {Long-Read Soil Metagenomic Assembly and Differential
+            Abundance Analysis Across Plant Shoot Biomass Gradients},
+  school = {Australian National University},
+  year   = {2025},
+  type   = {Master's Thesis}
 }
 
 @misc{wu2025soilmeta,
@@ -126,15 +159,28 @@ If you use this workflow, please cite both the thesis and the code repository, a
 
 ## License
 
-[MIT License](LICENSE)
+[MIT License](LICENSE). The original workflow is © Heyue Wu, also released under the MIT License.
 
 ## Contact
 
-- **Author**: Heyue Wu
-- **Supervisor**: Professor Justin Borevitz
-- **Institution**: Research School of Biology, Australian National University
+- **Author:** Héber Miguel Dias de Oliveira (Ollie)
+- **Institution:** School of BioSciences, The University of Melbourne; Research School of Biology, Australian National University
+- **Supervisors:** Prof. Uta Wille, Dr Sneha Gupta, Prof. Ulrike Mathesius, Prof. Ute Roessner
 
 ## Acknowledgments
 
-Special thanks to the Borevitz Lab, particularly Viraj Kolhapuri, Alek Meade, 
-Saige Waugh, Ashley Jones, Christopher Bradley for their contributions.
+### Funding and research support
+
+- Grains Research and Development Corporation (GRDC)
+- Australian Plant Phenomics Network (APPN)
+- ARC Research Hub for Smart Fertilisers
+- National Computational Infrastructure (NCI) Australia, for computation on Gadi
+
+### Thanks
+
+- The Wille, Roessner and Mathesius research groups, for their support throughout this project
+- Heyue Wu for the original long-read soil metagenomics workflow, and the Borevitz Lab (ANU) for its development and access to the Gadi supercomputer
+
+---
+
+> 🚧 **This repository is still under construction.** Expect frequent updates and changes to scripts, documentation and structure.
