@@ -1,223 +1,124 @@
-# Quality Control Scripts
+# 01 — Quality Control & Filtering
 
-PBS scripts for Oxford Nanopore read quality assessment and filtering.
+PBS scripts for read quality assessment and length/quality filtering of Oxford Nanopore reads.
+
+## What was done in this study
+
+The input is the merged per-barcode `pass` FASTQ from MinKNOW (see [`00-basecalling`](../00-basecalling/)). Reads were filtered with **Chopper**, and read statistics were checked before and after filtering.
+
+<!-- TODO: confirm the quality threshold and which QC tools were run -->
+
+| Setting | Value |
+|---|---|
+| Filtering tool | Chopper |
+| Minimum read length | **500 bp** |
+| Minimum mean read quality | `[Q value]` |
+| QC tools | `[NanoPlot / FastQC / MultiQC — keep the ones you ran]` |
+| Input | `barcodeNN` merged `pass` FASTQ (two runs per flowcell) |
+| Output | `barcodeNN` filtered FASTQ.gz |
+
+These thresholds differ from the original workflow (≥300 bp, mean Q≥15 in the published data; the script default is 2,000 bp, Q18). Before running, set `MIN_LENGTH` and `MIN_QUALITY` in `filter_chopper.sh` to the values above.
+
+### Effect of the length filter across fractions
+
+The 500 bp filter was applied in the same way to every sample, but read retention differs a lot between soil fractions. That is because read length differs:
+
+| Fraction | Read N50 (mean ± SD) |
+|---|---|
+| Bulk | 372 ± 144 bp |
+| Rhizosphere (Rz) | 1,472 ± 809 bp |
+| Rhizoplane (Rp) | 2,687 ± 808 bp |
+
+Bulk samples have mostly sub-500 bp reads, so they lose most of their reads at this step. For example, barcode01 (Bulk) kept 2.2% of its reads and barcode50 (Rz) kept 52.3%. That is why Bulk later fails the coverage rule and is excluded from downstream analyses (see the main [README](../../README.md#analysis-decisions)).
 
 ## Prerequisites
 
-- Conda environment with: `nanoplot`, `fastqc`, `multiqc`, `chopper`
-- PBS/Torque cluster with jobfs support
+- Conda environment with `chopper`, `nanoplot`, `fastqc`, `multiqc`
+- PBS cluster with jobfs support (run on NCI Gadi)
 
 ## Configuration
 
-Before running, edit each script to replace placeholders:
+Edit each script to replace the placeholders before running:
 
-- `<PROJECT>`: Your NCI project code (e.g., `xe2`)
-- `<CONDA_PATH>`: Path to your conda installation
-- `<QC_ENV_PATH>`: Path to your QC conda environment
-- `<INPUT_FASTQ_DIR>`: Directory containing input FASTQ files
-- `<OUTPUT_BASE_DIR>`: Base directory for results
-- `<OUTPUT_FILTERED_DIR>`: Directory for filtered reads (chopper only)
-
-## Preserving BAM Tags (MM/ML) During FASTQ Conversion
-
-If your input data is in unaligned BAM format with modified basecalling tags (e.g. MM/ML from Dorado's `--modified-bases 5mC_5hmC`), converting to FASTQ with a standard `samtools fastq` command will **drop these tags**. This matters if you need to preserve methylation calls for downstream analysis.
-
-### Converting BAM to FASTQ While Preserving Tags
-
-Use `samtools fastq -T` to carry specified tags into the FASTQ header comments:
-
-```bash
-# Preserve MM and ML tags
-samtools fastq -T MM,ML unaligned.bam > reads_with_tags.fastq
-
-# Preserve all tags
-samtools fastq -T '*' unaligned.bam > reads_with_all_tags.fastq
-```
-
-The tags are written into the FASTQ header comment field (after the first whitespace in the `@` line). For example:
-```
-@read_id  MM:Z:C+h?,19,4;C+m?,19,4;  ML:B:C,234,51,20,1
-ACGTACGT...
-+
-IIIIIIII...
-```
-
-### Aligning Tag-Preserved FASTQ with Minimap2
-
-When aligning FASTQ files that contain tags in the header comments, use minimap2's `-y` flag to copy those comments into the SAM output:
-
-```bash
-samtools fastq -T MM,ML unaligned.bam \
-  | minimap2 -y -ax map-ont reference.fa - \
-  | samtools sort -o aligned.bam
-```
-
-- `-T MM,ML`: writes the MM and ML tags into the FASTQ header comment field
-- `-y`: copies FASTQ header comments into the SAM auxiliary tags
-
-**Note**: The `-y` flag must be a separate argument, not grouped with `-ax` (e.g. `-ax map-ont -y`, not `-ax -y map-ont`).
-
-### Alternative: `dorado aligner`
-
-Dorado's built-in aligner accepts unaligned BAM directly and preserves MM/ML tags natively, bypassing FASTQ conversion:
-
-```bash
-dorado aligner reference.fa unaligned.bam > aligned.bam
-```
-
-This uses the `lr:hq` minimap2 preset by default (suited for sup-basecalled reads). Override with `--mm2-opts "-x map-ont"` if needed.
-
-### Verifying Tags Are Preserved
-
-After alignment, confirm MM/ML tags are present:
-```bash
-samtools view aligned.bam | head -1 | tr '\t' '\n' | grep "^MM\|^ML"
-```
-
-### Relevance to This QC Workflow
-
-The QC tools in this pipeline (NanoPlot, FastQC, Chopper) operate on FASTQ files and do not use or require MM/ML tags. However, if you are converting BAMs to FASTQ as input for this QC workflow **and** you need to use those same FASTQ files for downstream alignment with tag preservation, make sure to use `samtools fastq -T MM,ML` during the conversion step.
-
-If QC and alignment are separate workflows using different FASTQ files, this is not a concern — just ensure the alignment workflow starts from the original unaligned BAMs or from FASTQ files generated with `-T MM,ML`.
-
----
+| Placeholder | Meaning |
+|---|---|
+| `<PROJECT>` | NCI project code |
+| `<CONDA_PATH>` | Path to your conda installation |
+| `<QC_ENV_PATH>` | Path to the QC conda environment |
+| `<INPUT_FASTQ_DIR>` | Directory of merged per-barcode FASTQ files |
+| `<OUTPUT_BASE_DIR>` | Base directory for QC reports |
+| `<OUTPUT_FILTERED_DIR>` | Directory for filtered reads |
 
 ## Workflow
 
-### Step 1: NanoPlot (Read Statistics)
-```bash
-# Edit script to set paths
-nano run_nanoplot.sh
+```
+Merged per-barcode FASTQ (from stage 00)
+    ↓
+[1] run_nanoplot.sh     → read length / quality statistics (raw)
+[2] run_fastqc.sh       → per-base quality (optional)
+[3] multiqc_report.sh   → aggregated report
+    ↓
+[4] filter_chopper.sh   → filtered FASTQ (≥500 bp)
+    ↓
+[5] Re-run [1]–[3] on the filtered reads
+    ↓
+Stage 02: host-read removal
+```
 
-# Submit job
+```bash
+# QC on raw reads
 qsub run_nanoplot.sh
-```
-
-**Output**: `<OUTPUT_BASE_DIR>/nanoplot/<sample>.txt` and `<sample>.html`
-
----
-
-### Step 2: FastQC (Per-base Quality)
-```bash
-# Edit script to set paths
-nano run_fastqc.sh
-
-# Submit job
 qsub run_fastqc.sh
-```
+qsub multiqc_report.sh      # after the jobs above finish
 
-**Output**: `<OUTPUT_BASE_DIR>/fastqc/<sample>_fastqc.html` and `.zip`
-
----
-
-### Step 3: Chopper (Quality Filtering)
-```bash
-# Edit script to set paths and filtering parameters
-nano filter_chopper.sh
-
-# Adjust parameters:
-MIN_LENGTH=2000    # Minimum read length (bp)
-MIN_QUALITY=18     # Minimum average quality score
-
-# Submit job
-qsub filter_chopper.sh
-```
-
-**Output**: `<OUTPUT_FILTERED_DIR>/<sample>_filtered.fastq.gz`
-
----
-
-### Step 4: MultiQC (Aggregate Report)
-
-After running NanoPlot and/or FastQC:
-```bash
-# Edit script to set paths
-nano multiqc_report.sh
-
-# Submit job
-qsub multiqc_report.sh
-```
-
-**Output**: `<OUTPUT_BASE_DIR>/multiqc/multiqc_report.html`
-
-## Example: Complete QC Workflow
-```bash
-# 1. Run NanoPlot on raw reads
-qsub run_nanoplot.sh
-
-# 2. Run FastQC on raw reads
-qsub run_fastqc.sh
-
-# 3. Wait for jobs to complete, then aggregate
-qsub multiqc_report.sh
-
-# 4. Filter reads based on QC results
+# Filter
 qsub filter_chopper.sh
 
-# 5. Run QC on filtered reads
-# (Edit scripts to point to filtered directory, then rerun)
+# QC on filtered reads (point INPUT_FASTQ_DIR at the filtered directory)
 qsub run_nanoplot.sh
 qsub run_fastqc.sh
 qsub multiqc_report.sh
 ```
 
-## Resource Requirements
+## Resource requirements (NCI Gadi)
 
-| Script          | Memory | CPUs | Walltime | Jobfs |
-|-----------------|--------|------|----------|-------|
-| run_nanoplot    | 64 GB  | 8    | 5 hours  | 400 GB|
-| run_fastqc      | 64 GB  | 8    | 5 hours  | 400 GB|
-| filter_chopper  | 32 GB  | 8    | 10 hours | 400 GB|
-| multiqc_report  | 16 GB  | 1    | 1 hour   | N/A   |
+| Script | Memory | CPUs | Walltime | Jobfs |
+|---|---|---|---|---|
+| `run_nanoplot.sh` | 64 GB | 8 | 5 h | 400 GB |
+| `run_fastqc.sh` | 64 GB | 8 | 5 h | 400 GB |
+| `filter_chopper.sh` | 32 GB | 8 | 10 h | 400 GB |
+| `multiqc_report.sh` | 16 GB | 1 | 1 h | — |
 
-## Troubleshooting
+## Output structure
 
-### FastQC Java Heap Space Error
-
-If FastQC crashes with `OutOfMemoryError`:
-- Increase `_JAVA_OPTIONS` in `run_fastqc.sh`
-- Currently set to `-Xmx48G` (48 GB)
-
-### NanoPlot Empty File Error
-
-If NanoPlot fails with "no reads found":
-- Check input file format (gzipped FASTQ expected)
-- Verify reads start with `@` character
-- Try uncompressed FASTQ
-
-### MultiQC No Data
-
-If MultiQC report is empty:
-- Verify FastQC/NanoPlot directories exist
-- Check file permissions
-- Ensure FastQC/NanoPlot jobs completed successfully
-
-## Output Structure
 ```
 <OUTPUT_BASE_DIR>/
 ├── nanoplot/
-│   ├── sample1.txt
-│   ├── sample1.html
-│   ├── sample2.txt
-│   └── sample2.html
+│   ├── barcodeNN.txt
+│   └── barcodeNN.html
 ├── fastqc/
-│   ├── sample1_fastqc.html
-│   ├── sample1_fastqc.zip
-│   ├── sample2_fastqc.html
-│   └── sample2_fastqc.zip
+│   ├── barcodeNN_fastqc.html
+│   └── barcodeNN_fastqc.zip
 └── multiqc/
     ├── multiqc_report.html
     └── multiqc_data/
 
 <OUTPUT_FILTERED_DIR>/
-├── sample1_filtered.fastq.gz
-└── sample2_filtered.fastq.gz
+└── barcodeNN_filtered.fastq.gz
 ```
+
+## Troubleshooting
+
+- **FastQC `OutOfMemoryError`:** increase `_JAVA_OPTIONS` in `run_fastqc.sh` (currently `-Xmx48G`).
+- **NanoPlot "no reads found":** check the input is gzipped FASTQ and that reads start with `@`.
+- **Empty MultiQC report:** check the NanoPlot/FastQC jobs finished and their output folders exist.
 
 ## Notes
 
-- Scripts use jobfs for temporary storage (faster I/O)
-- Input files are copied to jobfs before processing
-- Results are copied back to final output directory
-- Temporary files are cleaned up automatically
-- All scripts include error handling (`set -euo pipefail`)
+- Scripts copy inputs to jobfs for faster I/O, copy results back, and clean up temporary files.
+- All scripts use `set -euo pipefail`.
+- Notes on keeping methylation (MM/ML) tags during BAM → FASTQ conversion are in the [original repository](https://github.com/AdriaWu/soil-metagenome-workflow/tree/main/scripts/01-quality-control). They don't apply here, because MinKNOW produced FASTQ directly.
+
+## Next step
+
+Continue to [`02-host-removal`](../02-host-removal/) with the filtered reads.
