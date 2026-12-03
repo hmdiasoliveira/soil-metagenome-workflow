@@ -137,6 +137,16 @@ If you use this workflow, please cite the thesis and this repository, as well as
   note   = {Under examination}
 }
 
+@misc{diasdeoliveira2026workflow,
+  author    = {Dias de Oliveira, H{\'e}ber Miguel},
+  title     = {soil-metagenome-workflow: Long-read wheat rhizosphere
+               metagenomics pipeline},
+  year      = {2026},
+  publisher = {GitHub},
+  url       = {https://github.com/hmdiasoliveira/soil-metagenome-workflow},
+  note      = {Software. Adapted from Wu (2025)}
+}
+
 @mastersthesis{wu2025longread,
   author = {Wu, Heyue},
   title  = {Long-Read Soil Metagenomic Assembly and Differential
