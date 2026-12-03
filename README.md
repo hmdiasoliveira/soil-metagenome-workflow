@@ -25,7 +25,7 @@ The thesis looks at how novel urease inhibitors (NUIs) change wheat development 
 
 - **Host:** wheat (*Triticum aestivum*)
 - **Soil regions / fractions:** Bulk (no plant), Rhizosphere (Rz) and Rhizoplane (Rp), plus T0 baseline soils (original field soil, ORI, and 9:1 sand:soil mix)
-- **Treatments (8):** CtNull (no N), CtA, CtU (urea only), NBPT, BQ1, BromCat, Cat, Hyd
+- **Treatments:** CtNull (no N), CtA, CtU (urea only), NBPT, BQ1, BromCat, Cat, Hyd
 - **Samples:** 156 metagenomes (48 Bulk, 48 Rz, 48 Rp, 12 T0)
 - **Sequencing:** ONT R10, two flowcells (each run across two consecutive sessions); ~60.2 M reads / ~62 GB after basecalling
 
