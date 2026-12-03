@@ -138,7 +138,7 @@ If you use this workflow, please cite the thesis and this repository, as well as
 }
 
 @misc{diasdeoliveira2026workflow,
-  author    = {Dias de Oliveira, H{\'e}ber Miguel},
+  author    = {Dias de Oliveira, Heber},
   title     = {soil-metagenome-workflow: Long-read wheat rhizosphere
                metagenomics pipeline},
   year      = {2026},
