@@ -196,3 +196,7 @@ If you use this workflow, please cite the thesis and this repository, as well as
 ---
 
 > 🚧 **This repository is still under construction.** Expect frequent updates and changes to scripts, documentation and structure.
+>
+> <p align="center">
+  <img src="https://64.media.tumblr.com/7546194517bd3b0ec3f4520065318e06/tumblr_n5a4kweQn71re3x32o1_500.gif" width="400" alt="animated gif">
+</p>
