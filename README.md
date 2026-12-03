@@ -175,12 +175,13 @@ If you use this workflow, please cite the thesis and this repository, as well as
 
 - **Author:** Héber Miguel Dias de Oliveira
 - **Institution:** School of BioSciences, The University of Melbourne; Research School of Biology, Australian National University
-- **Supervisors:** Prof. Uta Wille, Dr Sneha Gupta, Prof. Ulrike Mathesius, Prof. Ute Roessner
+- **Supervisors:** Prof. Uta Wille, Dr. Sneha Gupta, Prof. Ulrike Mathesius, Prof. Ute Roessner
 
 ## Acknowledgments
 
 ### Funding and research support
 
+- Melbourne Research Scholarship
 - Grains Research and Development Corporation (GRDC)
 - Australian Plant Phenomics Network (APPN)
 - ARC Research Hub for Smart Fertilisers
@@ -189,7 +190,8 @@ If you use this workflow, please cite the thesis and this repository, as well as
 ### Thanks
 
 - The Wille, Roessner and Mathesius research groups, for their support throughout this project
-- Heyue Wu for the original long-read soil metagenomics workflow, and the Borevitz Lab (ANU) for its development and access to the Gadi supercomputer
+- Heyue Wu for the original long-read soil metagenomics workflow
+- The Borevitz Lab (ANU) for supporting the workflow's development and for access to the Gadi supercomputer
 
 ---
 
